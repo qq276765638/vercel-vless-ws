@@ -26,13 +26,13 @@ function parseVlessHeader(buf) {
     if (buf.length < idx + 4) return null;
     host = [...buf.subarray(idx, idx + 4)].join('.');
     idx += 4;
-  } else if (atyp === 0x03) {
+  } else if (atyp === 0x02) {
     if (buf.length < idx + 1) return null;
     const len = buf[idx++];
     if (buf.length < idx + len) return null;
     host = buf.subarray(idx, idx + len).toString('utf8');
     idx += len;
-  } else if (atyp === 0x04) {
+  } else if (atyp === 0x03) {
     if (buf.length < idx + 16) return null;
     const groups = [];
     for (let i = 0; i < 8; i++) groups.push(buf.readUInt16BE(idx + i * 2).toString(16));
@@ -44,8 +44,7 @@ function parseVlessHeader(buf) {
   return { host, port, payload: buf.subarray(idx) };
 }
 
-function handleConnection(ws, req) {
-  console.log('[vless] ws connection headers:', JSON.stringify(req && req.headers));
+function handleConnection(ws) {
   let remote = null;
   let headerParsed = false;
   let headerChunks = [];
@@ -71,24 +70,19 @@ function handleConnection(ws, req) {
 
     headerChunks.push(chunk);
     headerBytes += chunk.length;
-    console.log('[vless] msg', chunk.length, 'bytes');
     if (headerBytes > 64 * 1024) return closeBoth();
 
     let parsed;
     try {
       parsed = parseVlessHeader(Buffer.concat(headerChunks));
-    } catch (e) {
-      console.log('[vless] parse error', e && e.message);
+    } catch {
       return closeBoth();
     }
-    if (!parsed) { console.log('[vless] header incomplete'); return; }
-    console.log('[vless] dialing', parsed.host, parsed.port, 'payload', parsed.payload.length);
+    if (!parsed) return;
     headerParsed = true;
     headerChunks = [];
 
     remote = net.connect({ host: parsed.host, port: parsed.port });
-    remote.on('connect', () => console.log('[vless] remote connected'));
-    remote.on('end', () => console.log('[vless] remote end'));
     remote.on('data', (remoteChunk) => {
       if (ws.readyState !== ws.OPEN) return closeBoth();
       if (!responseHeaderSent) {
@@ -98,13 +92,13 @@ function handleConnection(ws, req) {
         ws.send(remoteChunk);
       }
     });
-    remote.on('error', (e) => { console.log('[vless] remote error', e && e.message); closeBoth(); });
+    remote.on('error', closeBoth);
     remote.on('close', closeBoth);
     if (parsed.payload.length) remote.write(parsed.payload);
   });
 
-  ws.on('close', (code, reason) => { console.log('[vless] ws close', code, String(reason)); closeBoth(); });
-  ws.on('error', (err) => { console.log('[vless] ws error', err && err.message); closeBoth(); });
+  ws.on('close', closeBoth);
+  ws.on('error', closeBoth);
 }
 
 const server = http.createServer((req, res) => {
