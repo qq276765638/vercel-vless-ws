@@ -1,0 +1,10 @@
+{
+  "name": "vercel-vless-ws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Clean-room VLESS over WebSocket endpoint for Vercel Functions.",
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
