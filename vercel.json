@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
   "functions": {
     "api/ws.js": {
       "regions": ["hkg1"],
@@ -7,3 +8,11 @@
     }
   }
 }
+
+
+
+
+
+
+
+
