@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/ws.js": {
+      "regions": ["hkg1"],
+      "maxDuration": 300
+    }
+  }
+}
