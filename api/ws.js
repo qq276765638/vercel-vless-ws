@@ -1,4 +1,3 @@
-// VLESS over WebSocket on a Vercel Function.
 import http from 'node:http';
 import net from 'node:net';
 import { WebSocketServer } from 'ws';
@@ -45,7 +44,8 @@ function parseVlessHeader(buf) {
   return { host, port, payload: buf.subarray(idx) };
 }
 
-function handleConnection(ws) {
+function handleConnection(ws, req) {
+  console.log('[vless] ws connection headers:', JSON.stringify(req && req.headers));
   let remote = null;
   let headerParsed = false;
   let headerChunks = [];
@@ -71,19 +71,24 @@ function handleConnection(ws) {
 
     headerChunks.push(chunk);
     headerBytes += chunk.length;
+    console.log('[vless] msg', chunk.length, 'bytes');
     if (headerBytes > 64 * 1024) return closeBoth();
 
     let parsed;
     try {
       parsed = parseVlessHeader(Buffer.concat(headerChunks));
-    } catch {
+    } catch (e) {
+      console.log('[vless] parse error', e && e.message);
       return closeBoth();
     }
-    if (!parsed) return;
+    if (!parsed) { console.log('[vless] header incomplete'); return; }
+    console.log('[vless] dialing', parsed.host, parsed.port, 'payload', parsed.payload.length);
     headerParsed = true;
     headerChunks = [];
 
     remote = net.connect({ host: parsed.host, port: parsed.port });
+    remote.on('connect', () => console.log('[vless] remote connected'));
+    remote.on('end', () => console.log('[vless] remote end'));
     remote.on('data', (remoteChunk) => {
       if (ws.readyState !== ws.OPEN) return closeBoth();
       if (!responseHeaderSent) {
@@ -93,13 +98,13 @@ function handleConnection(ws) {
         ws.send(remoteChunk);
       }
     });
-    remote.on('error', closeBoth);
+    remote.on('error', (e) => { console.log('[vless] remote error', e && e.message); closeBoth(); });
     remote.on('close', closeBoth);
     if (parsed.payload.length) remote.write(parsed.payload);
   });
 
-  ws.on('close', closeBoth);
-  ws.on('error', closeBoth);
+  ws.on('close', (code, reason) => { console.log('[vless] ws close', code, String(reason)); closeBoth(); });
+  ws.on('error', (err) => { console.log('[vless] ws error', err && err.message); closeBoth(); });
 }
 
 const server = http.createServer((req, res) => {
